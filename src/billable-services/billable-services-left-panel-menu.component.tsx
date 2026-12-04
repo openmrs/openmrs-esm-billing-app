@@ -2,12 +2,11 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 import { SideNavMenu, SideNavMenuItem } from '@carbon/react';
-import { navigate, UserHasAccess } from '@openmrs/esm-framework';
+import { navigate } from '@openmrs/esm-framework';
 
 export interface BillableServicesMenuConfig {
   title: string;
   icon?: React.ComponentType;
-  privilege?: string;
   items: Array<{
     name: string;
     title: string;
@@ -16,7 +15,7 @@ export interface BillableServicesMenuConfig {
 }
 
 function BillableServicesMenuExtension({ config }: { config: BillableServicesMenuConfig }) {
-  const { title, icon: Icon, items, privilege } = config;
+  const { title, icon: Icon, items } = config;
   const { t } = useTranslation();
   const location = useLocation();
   const spaBasePath = `${window.spaBase}/billable-services`;
@@ -26,7 +25,7 @@ function BillableServicesMenuExtension({ config }: { config: BillableServicesMen
     navigate({ to: `${spaBasePath}/${path}` });
   };
 
-  const menu = (
+  return (
     <SideNavMenu defaultExpanded title={t(title)} renderIcon={Icon}>
       {items.map((item) => (
         <SideNavMenuItem
@@ -38,12 +37,6 @@ function BillableServicesMenuExtension({ config }: { config: BillableServicesMen
       ))}
     </SideNavMenu>
   );
-
-  if (privilege) {
-    return <UserHasAccess privilege={privilege}>{menu}</UserHasAccess>;
-  }
-
-  return menu;
 }
 
 export const createBillableServicesLeftPanelMenu = (config: BillableServicesMenuConfig) => () => (

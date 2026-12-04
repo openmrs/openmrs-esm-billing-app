@@ -95,6 +95,16 @@ export const configSchema = {
     _description: 'The default page size',
     _default: 10,
   },
+  billableServicesManagement: {
+    privilege: {
+      _type: Type.String,
+      _description:
+        'The privilege required to access the billable services management page. Leave empty to make the page ' +
+        'accessible to all users. Privileges for the links leading to this page are configured separately via ' +
+        'the extension display conditions.',
+      _default: '',
+    },
+  },
 };
 
 /**
@@ -135,4 +145,7 @@ export interface BillingConfig {
   };
   defaultCurrency: string;
   pageSize: number;
+  billableServicesManagement: {
+    privilege: string;
+  };
 }
