@@ -39,7 +39,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
       })
       .positive({ message: t('amountMustBePositive', 'Amount must be greater than 0') })
       // Rounded because floating point subtraction leaves noise: 10.20 - 10.10 is 0.09999999999999964
-      .max(Math.round(((bill?.netAmount ?? 0) - (bill?.tenderedAmount ?? 0)) * 1e6) / 1e6, {
+      .max(Number(((bill?.netAmount ?? 0) - (bill?.tenderedAmount ?? 0)).toFixed(2)), {
         message: t('paymentAmountCannotExceedAmountDue', 'Payment amount cannot exceed amount due'),
       }),
     referenceCode: z.union([z.number(), z.string()]).optional(),
@@ -77,7 +77,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
     .filter((r) => r.status === RefundStatus.COMPLETED)
     .reduce((sum, r) => sum + r.refundAmount, 0);
 
-  const amountDue = (bill.netAmount ?? 0) - (bill.tenderedAmount ?? 0);
+  const amountDue = Number(((bill.netAmount ?? 0) - (bill.tenderedAmount ?? 0)).toFixed(2));
   const isPending = bill.status === BillStatus.PENDING;
 
   const handleProcessPayment = async () => {
