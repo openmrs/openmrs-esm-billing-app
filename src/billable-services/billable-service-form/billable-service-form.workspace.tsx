@@ -243,7 +243,7 @@ const BillableServiceFormWorkspace: React.FC<Workspace2DefinitionProps<BillableS
           price: normalizePrice(payment.price),
         };
       }),
-      serviceStatus: 'ENABLED',
+      serviceStatus: serviceToEdit?.serviceStatus ?? 'ENABLED',
       concept: data.concept?.uuid,
     };
 
