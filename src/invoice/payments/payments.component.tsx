@@ -10,7 +10,7 @@ import PaymentForm from './payment-form/payment-form.component';
 import PaymentHistory from './payment-history/payment-history.component';
 import { useSWRConfig } from 'swr';
 import { processBillPayment, patientPaymentStatusCacheKey } from '../../billing.resource';
-import { updateBillVisitAttribute } from './payment.resource';
+import { updateBillVisitAttribute, usePaymentModes } from './payment.resource';
 import { convertToCurrency } from '../../helpers';
 import { BillStatus, RefundStatus, type MappedBill } from '../../types';
 import styles from './payments.scss';
@@ -21,7 +21,11 @@ type PaymentProps = {
   onFinalizeBill: () => void;
 };
 
-export type Payment = { method: string; amount: number | undefined; referenceCode?: number | string };
+export type Payment = {
+  method: string;
+  amount: number | undefined;
+  attributes?: Record<string, string>;
+};
 
 export type PaymentFormValue = {
   payment: Payment;
@@ -30,6 +34,7 @@ export type PaymentFormValue = {
 const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
   const { t } = useTranslation();
   const { mutate: swrMutate } = useSWRConfig();
+  const { paymentModes } = usePaymentModes();
   const paymentSchema = z.object({
     method: z.string().refine((value) => !!value, 'Payment method is required'),
     amount: z
@@ -41,14 +46,14 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
       .max((bill?.netAmount ?? 0) - (bill?.tenderedAmount ?? 0), {
         message: t('paymentAmountCannotExceedAmountDue', 'Payment amount cannot exceed amount due'),
       }),
-    referenceCode: z.union([z.number(), z.string()]).optional(),
+    attributes: z.record(z.string()).optional(),
   });
 
   const paymentFormSchema = z.object({ payment: paymentSchema });
   const { currentVisit } = useVisit(bill?.patientUuid);
   const { defaultCurrency } = useConfig();
   const defaultPaymentValues: PaymentFormValue = {
-    payment: { method: '', amount: undefined, referenceCode: '' },
+    payment: { method: '', amount: undefined, attributes: {} },
   };
 
   const methods = useForm<PaymentFormValue>({
@@ -84,12 +89,30 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
       return;
     }
 
+    const selectedMode = paymentModes?.find((m) => m.uuid === formValues.method);
+    const requiredAttributes = (selectedMode?.attributeTypes ?? []).filter((attributeType) => attributeType.required);
+    const missingRequired = requiredAttributes.find(
+      (attributeType) => !(formValues.attributes?.[attributeType.uuid] ?? '').trim(),
+    );
+    if (missingRequired) {
+      methods.setError(`payment.attributes.${missingRequired.uuid}` as const, {
+        type: 'manual',
+        message: t('attributeRequired', '{{name}} is required', { name: missingRequired.name }),
+      });
+      return;
+    }
+
+    const attributes = Object.entries(formValues.attributes ?? {})
+      .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+      .map(([attributeType, value]) => ({ attributeType, value: String(value) }));
+
     try {
       await processBillPayment(
         {
           instanceType: formValues.method,
           amountTendered: Number(formValues.amount),
           amount: bill.totalAmount ?? 0,
+          ...(attributes.length ? { attributes } : {}),
         },
         bill.uuid,
       );

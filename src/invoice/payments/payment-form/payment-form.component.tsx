@@ -1,5 +1,5 @@
-import React from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
+import React, { useEffect, useMemo } from 'react';
+import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, NumberInput, NumberInputSkeleton, TextInput } from '@carbon/react';
 import { ErrorState } from '@openmrs/esm-framework';
@@ -16,8 +16,28 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ disablePayment }) => {
   const {
     control,
     formState: { errors },
+    getValues,
+    setValue,
   } = useFormContext<PaymentFormValue>();
   const { paymentModes, isLoading, error } = usePaymentModes();
+  const selectedMethod = useWatch({ control, name: 'payment.method' });
+  const selectedMode = paymentModes?.find((m) => m.uuid === selectedMethod);
+  const attributeTypes = useMemo(
+    () =>
+      (selectedMode?.attributeTypes ?? [])
+        .filter((attributeType) => !attributeType.retired)
+        .sort((a, b) => (a.attributeOrder ?? 0) - (b.attributeOrder ?? 0)),
+    [selectedMode],
+  );
+
+  useEffect(() => {
+    const currentValues = getValues('payment.attributes') ?? {};
+    const nextValues: Record<string, string> = {};
+    attributeTypes.forEach((attributeType) => {
+      nextValues[attributeType.uuid] = currentValues?.[attributeType.uuid] ?? '';
+    });
+    setValue('payment.attributes', nextValues, { shouldDirty: false, shouldValidate: true });
+  }, [attributeTypes, getValues, setValue]);
 
   if (isLoading) {
     return <NumberInputSkeleton />;
@@ -76,22 +96,27 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ disablePayment }) => {
             />
           )}
         />
-        <Controller
-          name="payment.referenceCode"
-          control={control}
-          render={({ field }) => (
-            <TextInput
-              id="paymentReferenceCode"
-              labelText={t('referenceNumber', 'Reference number')}
-              name={field.name}
-              onBlur={field.onBlur}
-              onChange={field.onChange}
-              placeholder={t('enterReferenceNumber', 'Enter reference number')}
-              type="text"
-              value={field.value ?? ''}
-            />
-          )}
-        />
+        {attributeTypes.map((attributeType) => (
+          <Controller
+            key={attributeType.uuid}
+            name={`payment.attributes.${attributeType.uuid}` as const}
+            control={control}
+            render={({ field }) => (
+              <TextInput
+                id={`payment-attribute-${attributeType.uuid}`}
+                labelText={attributeType.name}
+                name={field.name}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
+                placeholder={t('enterAttributeValue', 'Enter {{name}}', { name: attributeType.name.toLowerCase() })}
+                type="text"
+                value={field.value ?? ''}
+                invalid={!!errors?.payment?.attributes?.[attributeType.uuid]}
+                invalidText={errors?.payment?.attributes?.[attributeType.uuid]?.message as string}
+              />
+            )}
+          />
+        ))}
       </div>
     </div>
   );
