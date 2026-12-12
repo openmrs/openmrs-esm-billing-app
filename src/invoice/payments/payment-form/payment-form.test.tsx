@@ -21,7 +21,7 @@ type WrapperProps = {
 const Wrapper: React.FC<WrapperProps> = ({ children, defaultValues }) => {
   const methods = useForm<PaymentFormValue>({
     mode: 'all',
-    defaultValues: defaultValues || { payment: { method: '', amount: undefined, referenceCode: '' } },
+    defaultValues: defaultValues || { payment: { method: '', amount: undefined, attributes: {} } },
   });
   return <FormProvider {...methods}>{children}</FormProvider>;
 };
@@ -63,9 +63,11 @@ describe('PaymentForm Component', () => {
     expect(screen.getByText(/error state/i)).toBeInTheDocument();
   });
 
-  it('should render payment form with method, amount and reference fields when not disabled', () => {
+  it('should render payment form with method and amount fields when not disabled', () => {
     mockUsePaymentModes.mockReturnValue({
-      paymentModes: [{ uuid: '1', name: 'Credit Card', description: 'Credit Card', retired: false }],
+      paymentModes: [
+        { uuid: '1', name: 'Credit Card', description: 'Credit Card', retired: false, attributeTypes: [] },
+      ],
       isLoading: false,
       error: null,
       mutate: vi.fn(),
@@ -78,8 +80,40 @@ describe('PaymentForm Component', () => {
     );
 
     expect(screen.getByPlaceholderText(/enter amount/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/enter reference number/i)).toBeInTheDocument();
     expect(screen.getByText(/select payment method/i)).toBeInTheDocument();
+  });
+
+  it('should render attribute fields for the selected payment mode', async () => {
+    const user = userEvent.setup();
+    mockUsePaymentModes.mockReturnValue({
+      paymentModes: [
+        {
+          uuid: '1',
+          name: 'Mobile money',
+          description: 'Mobile money',
+          retired: false,
+          attributeTypes: [
+            { uuid: 'attr-1', name: 'Reference number', required: false },
+            { uuid: 'attr-2', name: 'Phone number', required: true },
+          ],
+        },
+      ],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <Wrapper>
+        <PaymentForm disablePayment={false} />
+      </Wrapper>,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Mobile money'));
+
+    expect(screen.getByLabelText('Reference number')).toBeInTheDocument();
+    expect(screen.getByLabelText('Phone number')).toBeInTheDocument();
   });
 
   it('should not render form when disablePayment is true', () => {
@@ -163,9 +197,11 @@ describe('PaymentForm Component', () => {
     expect(amountInput.value).toBe('10.5');
   });
 
-  it('should not auto-focus reference number input on mount', () => {
+  it('should not auto-focus amount input on mount', () => {
     mockUsePaymentModes.mockReturnValue({
-      paymentModes: [{ uuid: '1', name: 'Credit Card', description: 'Credit Card', retired: false }],
+      paymentModes: [
+        { uuid: '1', name: 'Credit Card', description: 'Credit Card', retired: false, attributeTypes: [] },
+      ],
       isLoading: false,
       error: null,
       mutate: vi.fn(),
@@ -177,7 +213,7 @@ describe('PaymentForm Component', () => {
       </Wrapper>,
     );
 
-    const referenceInput = screen.getByPlaceholderText(/enter reference number/i);
-    expect(referenceInput).not.toHaveFocus();
+    const amountInput = screen.getByPlaceholderText(/enter amount/i);
+    expect(amountInput).not.toHaveFocus();
   });
 });

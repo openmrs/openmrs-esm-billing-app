@@ -1,20 +1,25 @@
 import useSWR from 'swr';
 import { type Visit, openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
 import { apiBasePath } from '../../constants';
+import type { PaymentModeAttributeType } from '../../types';
 
-type PaymentMethod = {
+export type PaymentMethod = {
   uuid: string;
   description: string;
   name: string;
   retired: boolean;
+  attributeTypes?: Array<PaymentModeAttributeType>;
 };
 
 const swrOption = {
   errorRetryCount: 2,
 };
 
+const paymentModeCustomRepresentation =
+  'custom:(uuid,name,description,retired,attributeTypes:(uuid,name,description,format,required,retired,attributeOrder))';
+
 export const usePaymentModes = () => {
-  const url = `${apiBasePath}paymentMode`;
+  const url = `${apiBasePath}paymentMode?v=${paymentModeCustomRepresentation}`;
   const { data, isLoading, error, mutate } = useSWR<{ data: { results: Array<PaymentMethod> } }>(
     url,
     openmrsFetch,

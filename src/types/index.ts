@@ -242,10 +242,24 @@ export interface BillableService {
   servicePrices: Array<ServicePrice>;
 }
 
+export type PaymentModeAttributeType = {
+  uuid: string;
+  name: string;
+  description?: string;
+  format?: string;
+  required?: boolean;
+  retired?: boolean;
+  attributeOrder?: number;
+};
+
 export type PaymentRequestPayload = {
   instanceType: string;
   amountTendered: number;
   amount: number;
+  attributes?: Array<{
+    attributeType: string;
+    value: string;
+  }>;
 };
 
 export type CreateBillPayload = {

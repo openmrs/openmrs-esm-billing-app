@@ -443,7 +443,6 @@ describe('Payments', () => {
     await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
     await user.click(screen.getByText('Credit Card'));
     await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.type(screen.getByPlaceholderText(/enter reference number/i), 'TXN-42');
     await user.click(screen.getByText('Process Payment'));
 
     expect(mockProcessBillPayment).toHaveBeenCalledWith(
@@ -452,8 +451,58 @@ describe('Payments', () => {
     );
     expect(mockMutate).toHaveBeenCalled();
     expect(screen.getByPlaceholderText(/enter amount/i)).toHaveValue(null);
-    expect(screen.getByPlaceholderText(/enter reference number/i)).toHaveValue('');
     expect(screen.getByText('Process Payment')).toBeDisabled();
+  });
+
+  it('submits payment mode attributes when provided', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockUsePaymentModes.mockReturnValue({
+      paymentModes: [
+        {
+          uuid: '1',
+          name: 'Mobile money',
+          description: 'Mobile money',
+          retired: false,
+          attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: false }],
+        },
+      ],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <Payments
+        bill={{
+          ...mockBill,
+          status: BillStatus.POSTED,
+          totalAmount: 500,
+          netAmount: 500,
+          tenderedAmount: 0,
+          payments: [],
+        }}
+        mutate={mockMutate}
+        onFinalizeBill={mockFinalize}
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Mobile money'));
+    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
+    await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
+    await user.click(screen.getByText('Process Payment'));
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      {
+        instanceType: '1',
+        amountTendered: 250,
+        amount: 500,
+        attributes: [{ attributeType: 'attr-ref', value: 'TXN-42' }],
+      },
+      'bill-uuid',
+    );
   });
 
   it('should display process payment button', () => {
