@@ -46,7 +46,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
       .max((bill?.netAmount ?? 0) - (bill?.tenderedAmount ?? 0), {
         message: t('paymentAmountCannotExceedAmountDue', 'Payment amount cannot exceed amount due'),
       }),
-    attributes: z.record(z.string()).optional(),
+    attributes: z.record(z.string().optional()).optional(),
   });
 
   const paymentFormSchema = z.object({ payment: paymentSchema });
@@ -90,7 +90,9 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
     }
 
     const selectedMode = paymentModes?.find((m) => m.uuid === formValues.method);
-    const requiredAttributes = (selectedMode?.attributeTypes ?? []).filter((attributeType) => attributeType.required);
+    const requiredAttributes = (selectedMode?.attributeTypes ?? []).filter(
+      (attributeType) => attributeType && !attributeType.retired && attributeType.required,
+    );
     const missingRequired = requiredAttributes.find(
       (attributeType) => !(formValues.attributes?.[attributeType.uuid] ?? '').trim(),
     );

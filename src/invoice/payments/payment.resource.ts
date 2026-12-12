@@ -16,7 +16,7 @@ const swrOption = {
 };
 
 const paymentModeCustomRepresentation =
-  'custom:(uuid,name,description,retired,attributeTypes:(uuid,name,description,format,required,retired,attributeOrder))';
+  'custom:(uuid,name,description,retired,attributeTypes:(uuid,name,description,format,required,retired))';
 
 export const usePaymentModes = () => {
   const url = `${apiBasePath}paymentMode?v=${paymentModeCustomRepresentation}`;

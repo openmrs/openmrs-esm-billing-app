@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, NumberInput, NumberInputSkeleton, TextInput } from '@carbon/react';
@@ -16,28 +16,16 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ disablePayment }) => {
   const {
     control,
     formState: { errors },
-    getValues,
     setValue,
   } = useFormContext<PaymentFormValue>();
   const { paymentModes, isLoading, error } = usePaymentModes();
   const selectedMethod = useWatch({ control, name: 'payment.method' });
   const selectedMode = paymentModes?.find((m) => m.uuid === selectedMethod);
-  const attributeTypes = useMemo(
-    () =>
-      (selectedMode?.attributeTypes ?? [])
-        .filter((attributeType) => !attributeType.retired)
-        .sort((a, b) => (a.attributeOrder ?? 0) - (b.attributeOrder ?? 0)),
-    [selectedMode],
+  // The backend returns `attributeTypes` as a Hibernate list indexed by `attributeOrder`,
+  // so the list is already ordered but may contain `null` entries where the order has gaps.
+  const attributeTypes = (selectedMode?.attributeTypes ?? []).filter(
+    (attributeType) => attributeType && !attributeType.retired,
   );
-
-  useEffect(() => {
-    const currentValues = getValues('payment.attributes') ?? {};
-    const nextValues: Record<string, string> = {};
-    attributeTypes.forEach((attributeType) => {
-      nextValues[attributeType.uuid] = currentValues?.[attributeType.uuid] ?? '';
-    });
-    setValue('payment.attributes', nextValues, { shouldDirty: false, shouldValidate: true });
-  }, [attributeTypes, getValues, setValue]);
 
   if (isLoading) {
     return <NumberInputSkeleton />;
@@ -65,7 +53,10 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ disablePayment }) => {
             <Dropdown
               id="paymentMethod"
               selectedItem={paymentModes?.find((m) => m.uuid === field.value) ?? null}
-              onChange={({ selectedItem }) => field.onChange(selectedItem?.uuid ?? '')}
+              onChange={({ selectedItem }) => {
+                field.onChange(selectedItem?.uuid ?? '');
+                setValue('payment.attributes', {}, { shouldValidate: true });
+              }}
               titleText={t('paymentMethod', 'Payment method')}
               label={t('selectPaymentMethod', 'Select payment method')}
               items={paymentModes}
@@ -108,7 +99,7 @@ const PaymentForm: React.FC<PaymentFormProps> = ({ disablePayment }) => {
                 name={field.name}
                 onBlur={field.onBlur}
                 onChange={field.onChange}
-                placeholder={t('enterAttributeValue', 'Enter {{name}}', { name: attributeType.name.toLowerCase() })}
+                placeholder={t('enterAttributeValue', 'Enter {{name}}', { name: attributeType.name })}
                 type="text"
                 value={field.value ?? ''}
                 invalid={!!errors?.payment?.attributes?.[attributeType.uuid]}

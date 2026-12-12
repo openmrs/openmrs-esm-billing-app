@@ -454,7 +454,7 @@ describe('Payments', () => {
     expect(screen.getByText('Process Payment')).toBeDisabled();
   });
 
-  it('submits payment mode attributes when provided', async () => {
+  it('does not submit attributes from a previously selected payment mode', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
@@ -466,6 +466,58 @@ describe('Payments', () => {
           description: 'Mobile money',
           retired: false,
           attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: false }],
+        },
+        { uuid: '2', name: 'Cash', description: 'Cash', retired: false, attributeTypes: [] },
+      ],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <Payments
+        bill={{
+          ...mockBill,
+          status: BillStatus.POSTED,
+          totalAmount: 500,
+          netAmount: 500,
+          tenderedAmount: 0,
+          payments: [],
+        }}
+        mutate={mockMutate}
+        onFinalizeBill={mockFinalize}
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Mobile money'));
+    await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
+    await user.click(screen.getByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Cash'));
+    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
+    await user.click(screen.getByText('Process Payment'));
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      { instanceType: '2', amountTendered: 250, amount: 500 },
+      'bill-uuid',
+    );
+  });
+
+  it('submits payment mode attributes when provided', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockUsePaymentModes.mockReturnValue({
+      paymentModes: [
+        {
+          uuid: '1',
+          name: 'Mobile money',
+          description: 'Mobile money',
+          retired: false,
+          attributeTypes: [
+            { uuid: 'attr-ref', name: 'Reference number', required: false },
+            { uuid: 'attr-phone', name: 'Phone number', required: false },
+          ],
         },
       ],
       isLoading: false,
@@ -501,6 +553,93 @@ describe('Payments', () => {
         amount: 500,
         attributes: [{ attributeType: 'attr-ref', value: 'TXN-42' }],
       },
+      'bill-uuid',
+    );
+  });
+
+  it('does not submit the payment when a required payment mode attribute is empty', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockUsePaymentModes.mockReturnValue({
+      paymentModes: [
+        {
+          uuid: '1',
+          name: 'Mobile money',
+          description: 'Mobile money',
+          retired: false,
+          attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: true }],
+        },
+      ],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <Payments
+        bill={{
+          ...mockBill,
+          status: BillStatus.POSTED,
+          totalAmount: 500,
+          netAmount: 500,
+          tenderedAmount: 0,
+          payments: [],
+        }}
+        mutate={mockMutate}
+        onFinalizeBill={mockFinalize}
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Mobile money'));
+    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
+    await user.click(screen.getByText('Process Payment'));
+
+    expect(await screen.findByText('Reference number is required')).toBeInTheDocument();
+    expect(mockProcessBillPayment).not.toHaveBeenCalled();
+  });
+
+  it('does not block the payment on a retired required attribute', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockUsePaymentModes.mockReturnValue({
+      paymentModes: [
+        {
+          uuid: '1',
+          name: 'Mobile money',
+          description: 'Mobile money',
+          retired: false,
+          attributeTypes: [{ uuid: 'attr-old', name: 'Old code', required: true, retired: true }],
+        },
+      ],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <Payments
+        bill={{
+          ...mockBill,
+          status: BillStatus.POSTED,
+          totalAmount: 500,
+          netAmount: 500,
+          tenderedAmount: 0,
+          payments: [],
+        }}
+        mutate={mockMutate}
+        onFinalizeBill={mockFinalize}
+      />,
+    );
+
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText('Mobile money'));
+    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
+    await user.click(screen.getByText('Process Payment'));
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      { instanceType: '1', amountTendered: 250, amount: 500 },
       'bill-uuid',
     );
   });

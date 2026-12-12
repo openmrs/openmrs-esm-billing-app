@@ -249,7 +249,6 @@ export type PaymentModeAttributeType = {
   format?: string;
   required?: boolean;
   retired?: boolean;
-  attributeOrder?: number;
 };
 
 export type PaymentRequestPayload = {

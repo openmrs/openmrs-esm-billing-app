@@ -20,7 +20,7 @@
 
 .paymentMethodContainer {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   align-items: baseline;
   gap: layout.$spacing-05;
   margin: layout.$spacing-05 0;

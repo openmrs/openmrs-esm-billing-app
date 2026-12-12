@@ -5,7 +5,6 @@ export class PaymentPage {
 
   readonly paymentMethodCombobox = () => this.page.getByRole('combobox', { name: /payment method/i }).first();
   readonly amountInput = () => this.page.getByLabel(/amount/i).first();
-  readonly referenceCodeInput = () => this.page.getByLabel(/reference number/i).first();
   readonly processPaymentButton = () => this.page.getByRole('button', { name: /process payment/i });
   readonly paymentHistorySection = () =>
     this.page.getByRole('table').filter({ has: this.page.getByText('Date of payment') });
@@ -17,15 +16,11 @@ export class PaymentPage {
     await this.paymentMethodCombobox().waitFor({ state: 'visible', timeout: 30000 });
   }
 
-  async addPayment(paymentMethod: string, amount: number, referenceCode?: string) {
+  async addPayment(paymentMethod: string, amount: number) {
     await this.paymentMethodCombobox().click();
     await this.page.getByRole('option', { name: new RegExp(paymentMethod, 'i') }).click();
 
     await this.amountInput().fill(amount.toString());
-
-    if (referenceCode) {
-      await this.referenceCodeInput().fill(referenceCode);
-    }
   }
 
   async processPayment() {

@@ -95,6 +95,7 @@ describe('PaymentForm Component', () => {
           attributeTypes: [
             { uuid: 'attr-1', name: 'Reference number', required: false },
             { uuid: 'attr-2', name: 'Phone number', required: true },
+            { uuid: 'attr-3', name: 'Old code', required: false, retired: true },
           ],
         },
       ],
@@ -114,6 +115,7 @@ describe('PaymentForm Component', () => {
 
     expect(screen.getByLabelText('Reference number')).toBeInTheDocument();
     expect(screen.getByLabelText('Phone number')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Old code')).not.toBeInTheDocument();
   });
 
   it('should not render form when disablePayment is true', () => {
