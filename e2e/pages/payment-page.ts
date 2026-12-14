@@ -18,7 +18,9 @@ export class PaymentPage {
 
   async addPayment(paymentMethod: string, amount: number) {
     await this.paymentMethodCombobox().click();
-    await this.page.getByRole('option', { name: new RegExp(paymentMethod, 'i') }).click();
+    const option = this.page.getByRole('option', { name: new RegExp(paymentMethod, 'i') });
+    await option.waitFor({ state: 'visible' });
+    await option.evaluate((el) => (el as HTMLElement).click());
 
     await this.amountInput().fill(amount.toString());
   }
