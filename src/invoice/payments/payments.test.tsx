@@ -2,7 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
-import { useConfig, navigate, getDefaultsFromConfigSchema } from '@openmrs/esm-framework';
+import { useConfig, navigate, getDefaultsFromConfigSchema, openmrsFetch } from '@openmrs/esm-framework';
 import { useBillableServices } from '../../billable-services/billable-service.resource';
 import { processBillPayment } from '../../billing.resource';
 import { BillStatus, type MappedBill } from '../../types';
@@ -14,6 +14,7 @@ const mockUseConfig = vi.mocked(useConfig<BillingConfig>);
 const mockUseBillableServices = vi.mocked(useBillableServices);
 const mockUsePaymentModes = vi.mocked(usePaymentModes);
 const mockUpdateBillVisitAttribute = vi.mocked(updateBillVisitAttribute);
+const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockFormatToParts = vi.fn().mockReturnValue([{ type: 'integer', value: '1000' }]);
 const mockFormat = vi.fn().mockReturnValue('$1000.00');
 const mockResolvedOptions = vi.fn().mockReturnValue({
@@ -111,6 +112,7 @@ describe('Payments', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockOpenmrsFetch.mockResolvedValue({ data: { status: BillStatus.POSTED } } as any);
     mockUseConfig.mockReturnValue({
       ...getDefaultsFromConfigSchema(configSchema),
       defaultCurrency: 'USD',
@@ -460,9 +462,8 @@ describe('Payments', () => {
   it('clears the pending payment flag on the bill visit only when the bill is fully paid', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockProcessBillPayment.mockResolvedValue({
-      data: { amountAfterDiscount: 500, visit: { uuid: 'visit-bill' } },
-    } as any);
+    mockProcessBillPayment.mockResolvedValue({} as any);
+    mockOpenmrsFetch.mockResolvedValue({ data: { status: BillStatus.PAID } } as any);
 
     render(
       <Payments
@@ -485,15 +486,15 @@ describe('Payments', () => {
     await user.type(screen.getByPlaceholderText(/enter amount/i), '500');
     await user.click(screen.getByText('Process Payment'));
 
+    expect(mockOpenmrsFetch).toHaveBeenCalledWith('/ws/rest/v1/billing/bill/bill-uuid?v=custom:(uuid,status)');
     expect(mockUpdateBillVisitAttribute).toHaveBeenCalledWith('visit-bill', 'pending-attr-type-uuid');
   });
 
   it('does not clear the pending payment flag for a partial payment', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockProcessBillPayment.mockResolvedValue({
-      data: { amountAfterDiscount: 500, visit: { uuid: 'visit-bill' } },
-    } as any);
+    mockProcessBillPayment.mockResolvedValue({} as any);
+    mockOpenmrsFetch.mockResolvedValue({ data: { status: BillStatus.POSTED } } as any);
 
     render(
       <Payments
