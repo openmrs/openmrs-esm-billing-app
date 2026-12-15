@@ -415,5 +415,6 @@
   "valueMustBePositive": "Value must be greater than 0",
   "valuePercentLabel": "Value (%)",
   "wholeBill": "Whole bill",
-  "wholeBillScope": "Whole bill"
+  "wholeBillScope": "Whole bill",
+  "visitPendingPaymentNotCleared": "Payment recorded, but the visit pending payment flag could not be updated."
 }

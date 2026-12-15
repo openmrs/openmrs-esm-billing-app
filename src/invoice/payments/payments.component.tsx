@@ -4,15 +4,16 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CardHeader, navigate, showSnackbar, useConfig, useVisit } from '@openmrs/esm-framework';
+import { CardHeader, navigate, showSnackbar, useConfig } from '@openmrs/esm-framework';
+import { useSWRConfig } from 'swr';
 import { InvoiceBreakDown } from './invoice-breakdown/invoice-breakdown.component';
 import PaymentForm from './payment-form/payment-form.component';
 import PaymentHistory from './payment-history/payment-history.component';
-import { useSWRConfig } from 'swr';
 import { processBillPayment, patientPaymentStatusCacheKey } from '../../billing.resource';
 import { updateBillVisitAttribute } from './payment.resource';
 import { convertToCurrency } from '../../helpers';
 import { BillStatus, RefundStatus, type MappedBill } from '../../types';
+import { type BillingConfig } from '../../config-schema';
 import styles from './payments.scss';
 
 type PaymentProps = {
@@ -45,8 +46,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
   });
 
   const paymentFormSchema = z.object({ payment: paymentSchema });
-  const { currentVisit } = useVisit(bill?.patientUuid);
-  const { defaultCurrency } = useConfig();
+  const { defaultCurrency, patientCategory } = useConfig<BillingConfig>();
   const defaultPaymentValues: PaymentFormValue = {
     payment: { method: '', amount: undefined, referenceCode: '' },
   };
@@ -85,7 +85,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
     }
 
     try {
-      await processBillPayment(
+      const paymentResponse = await processBillPayment(
         {
           instanceType: formValues.method,
           amountTendered: Number(formValues.amount),
@@ -93,14 +93,31 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
         },
         bill.uuid,
       );
+
+      const remainingAmount = amountDue - Number(formValues.amount);
+      const visitUuid = paymentResponse?.data?.visit?.uuid ?? bill.visitUuid;
+      const shouldClearPendingPayment =
+        remainingAmount <= 0 && Boolean(visitUuid) && Boolean(patientCategory?.formPayloadPending);
+      let visitFlagWarning = false;
+
+      if (shouldClearPendingPayment) {
+        try {
+          await updateBillVisitAttribute(visitUuid, patientCategory?.formPayloadPending);
+        } catch {
+          visitFlagWarning = true;
+        }
+      }
+
       showSnackbar({
         title: t('billPayment', 'Bill payment'),
-        subtitle: t('paymentProcessedSuccessfully', 'Payment processed successfully'),
-        kind: 'success',
+        subtitle: visitFlagWarning
+          ? t(
+              'visitPendingPaymentNotCleared',
+              'Payment recorded, but the visit pending payment flag could not be updated.',
+            )
+          : t('paymentProcessedSuccessfully', 'Payment processed successfully'),
+        kind: visitFlagWarning ? 'warning' : 'success',
       });
-      if (currentVisit) {
-        updateBillVisitAttribute(currentVisit);
-      }
       methods.reset(defaultPaymentValues);
       mutate();
       swrMutate(patientPaymentStatusCacheKey(bill.patientUuid));
