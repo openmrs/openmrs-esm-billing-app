@@ -58,13 +58,7 @@ describe('Payments', () => {
     cashier: {
       uuid: 'provider-1',
       display: 'Jane Doe',
-      links: [
-        {
-          rel: 'self',
-          uri: 'http://example.com/provider/1',
-          resourceAlias: 'Jane Doe',
-        },
-      ],
+      links: [{ rel: 'self', uri: 'http://example.com/provider/1', resourceAlias: 'Jane Doe' }],
     },
     payments: [
       {
@@ -72,12 +66,7 @@ describe('Payments', () => {
         dateCreated: new Date('2023-09-01T12:00:00Z').getTime(),
         amountTendered: 100,
         amount: 80,
-        instanceType: {
-          uuid: 'instance-1',
-          name: 'Credit Card',
-          description: 'Credit Card payment',
-          retired: false,
-        },
+        instanceType: { uuid: 'instance-1', name: 'Credit Card', description: 'Credit Card payment', retired: false },
         attributes: [],
         voided: false,
         resourceVersion: '1.0',
@@ -109,6 +98,26 @@ describe('Payments', () => {
 
   const mockMutate = vi.fn();
   const mockFinalize = vi.fn();
+  const renderPayments = (bill: MappedBill | null) =>
+    render(<Payments bill={bill as MappedBill} mutate={mockMutate} onFinalizeBill={mockFinalize} />);
+  const postedBill = (overrides: Partial<MappedBill> = {}): MappedBill => ({
+    ...mockBill,
+    status: BillStatus.POSTED,
+    totalAmount: 500,
+    netAmount: 500,
+    tenderedAmount: 0,
+    visitUuid: 'visit-bill',
+    payments: [],
+    lineItems: [],
+    ...overrides,
+  });
+  const submitPayment = async (amount: string, method = 'Cash') => {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText(method));
+    await user.type(screen.getByPlaceholderText(/enter amount/i), amount);
+    await user.click(screen.getByText('Process Payment'));
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -427,21 +436,7 @@ describe('Payments', () => {
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({ data: { amountAfterDiscount: 500 } } as any);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          visitUuid: 'visit-1',
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments(postedBill({ visitUuid: 'visit-1' }));
 
     await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
     await user.click(screen.getByText('Credit Card'));
@@ -459,94 +454,41 @@ describe('Payments', () => {
     expect(screen.getByText('Process Payment')).toBeDisabled();
   });
 
-  it('clears the pending payment flag on the bill visit only when the bill is fully paid', async () => {
-    const user = userEvent.setup();
-    const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockProcessBillPayment.mockResolvedValue({} as any);
-    mockOpenmrsFetch.mockResolvedValue({ data: { status: BillStatus.PAID } } as any);
+  it.each([
+    {
+      name: 'clears the pending payment flag on the bill visit only when the bill is fully paid',
+      bill: () => postedBill(),
+      status: BillStatus.PAID,
+      amount: '500',
+      shouldClear: true,
+    },
+    {
+      name: 'does not clear the pending payment flag for a partial payment',
+      bill: () => postedBill(),
+      status: BillStatus.POSTED,
+      amount: '200',
+      shouldClear: false,
+    },
+    {
+      name: 'does not clear the pending payment flag when the bill has no visit',
+      bill: () => postedBill({ totalAmount: 100, netAmount: 100, visitUuid: undefined }),
+      status: BillStatus.PAID,
+      amount: '100',
+      shouldClear: false,
+    },
+  ])('$name', async ({ bill, status, amount, shouldClear }) => {
+    vi.mocked(processBillPayment).mockResolvedValue({} as any);
+    mockOpenmrsFetch.mockResolvedValue({ data: { status } } as any);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          visitUuid: 'visit-bill',
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments(bill());
+    await submitPayment(amount);
 
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Cash'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '500');
-    await user.click(screen.getByText('Process Payment'));
-
-    expect(mockOpenmrsFetch).toHaveBeenCalledWith('/ws/rest/v1/billing/bill/bill-uuid?v=custom:(uuid,status)');
-    expect(mockUpdateBillVisitAttribute).toHaveBeenCalledWith('visit-bill', 'pending-attr-type-uuid');
-  });
-
-  it('does not clear the pending payment flag for a partial payment', async () => {
-    const user = userEvent.setup();
-    const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockProcessBillPayment.mockResolvedValue({} as any);
-    mockOpenmrsFetch.mockResolvedValue({ data: { status: BillStatus.POSTED } } as any);
-
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          visitUuid: 'visit-bill',
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
-
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Cash'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '200');
-    await user.click(screen.getByText('Process Payment'));
-
-    expect(mockUpdateBillVisitAttribute).not.toHaveBeenCalled();
-  });
-
-  it('does not clear the pending payment flag when the bill has no visit', async () => {
-    const user = userEvent.setup();
-    const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockProcessBillPayment.mockResolvedValue({ data: { amountAfterDiscount: 100 } } as any);
-
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 100,
-          netAmount: 100,
-          tenderedAmount: 0,
-          visitUuid: undefined,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
-
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Cash'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '100');
-    await user.click(screen.getByText('Process Payment'));
-
-    expect(mockUpdateBillVisitAttribute).not.toHaveBeenCalled();
+    if (shouldClear) {
+      expect(mockOpenmrsFetch).toHaveBeenCalledWith('/ws/rest/v1/billing/bill/bill-uuid?v=custom:(uuid,status)');
+      expect(mockUpdateBillVisitAttribute).toHaveBeenCalledWith('visit-bill', 'pending-attr-type-uuid');
+    } else {
+      expect(mockUpdateBillVisitAttribute).not.toHaveBeenCalled();
+    }
   });
 
   it('should display process payment button', () => {
