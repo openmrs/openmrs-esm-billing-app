@@ -420,30 +420,48 @@ describe('Payments', () => {
     expect(mockProcessBillPayment).not.toHaveBeenCalled();
   });
 
+  const postedBill = (overrides: Partial<MappedBill> = {}): MappedBill => ({
+    ...mockBill,
+    status: BillStatus.POSTED,
+    totalAmount: 500,
+    netAmount: 500,
+    tenderedAmount: 0,
+    payments: [],
+    ...overrides,
+  });
+
+  const renderPayments = (bill: MappedBill = postedBill()) =>
+    render(<Payments bill={bill} mutate={mockMutate} onFinalizeBill={mockFinalize} />);
+
+  const selectPaymentMethod = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText(name));
+  };
+
+  const submitAmount = async (user: ReturnType<typeof userEvent.setup>, amount: string) => {
+    await user.type(screen.getByPlaceholderText(/enter amount/i), amount);
+    await user.click(screen.getByText('Process Payment'));
+  };
+
+  const mockPaymentModes = (
+    paymentModes: Array<{
+      uuid: string;
+      name: string;
+      description: string;
+      retired: boolean;
+      attributeTypes?: Array<any>;
+    }>,
+  ) => mockUsePaymentModes.mockReturnValue({ paymentModes, isLoading: false, error: null, mutate: vi.fn() });
+
   it('submits the selected payment method and amount, then resets the form', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments();
 
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Credit Card'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.click(screen.getByText('Process Payment'));
+    await selectPaymentMethod(user, 'Credit Card');
+    await submitAmount(user, '250');
 
     expect(mockProcessBillPayment).toHaveBeenCalledWith(
       { instanceType: '2', amountTendered: 250, amount: 500 },
@@ -458,44 +476,23 @@ describe('Payments', () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
-    mockUsePaymentModes.mockReturnValue({
-      paymentModes: [
-        {
-          uuid: '1',
-          name: 'Mobile money',
-          description: 'Mobile money',
-          retired: false,
-          attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: false }],
-        },
-        { uuid: '2', name: 'Cash', description: 'Cash', retired: false, attributeTypes: [] },
-      ],
-      isLoading: false,
-      error: null,
-      mutate: vi.fn(),
-    });
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: false }],
+      },
+      { uuid: '2', name: 'Cash', description: 'Cash', retired: false, attributeTypes: [] },
+    ]);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments();
 
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Mobile money'));
+    await selectPaymentMethod(user, 'Mobile money');
     await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
-    await user.click(screen.getByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Cash'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.click(screen.getByText('Process Payment'));
+    await selectPaymentMethod(user, 'Cash');
+    await submitAmount(user, '250');
 
     expect(mockProcessBillPayment).toHaveBeenCalledWith(
       { instanceType: '2', amountTendered: 250, amount: 500 },
@@ -507,41 +504,22 @@ describe('Payments', () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
-    mockUsePaymentModes.mockReturnValue({
-      paymentModes: [
-        {
-          uuid: '1',
-          name: 'Mobile money',
-          description: 'Mobile money',
-          retired: false,
-          attributeTypes: [
-            { uuid: 'attr-ref', name: 'Reference number', required: false },
-            { uuid: 'attr-phone', name: 'Phone number', required: false },
-          ],
-        },
-      ],
-      isLoading: false,
-      error: null,
-      mutate: vi.fn(),
-    });
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [
+          { uuid: 'attr-ref', name: 'Reference number', required: false },
+          { uuid: 'attr-phone', name: 'Phone number', required: false },
+        ],
+      },
+    ]);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments();
 
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Mobile money'));
+    await selectPaymentMethod(user, 'Mobile money');
     await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
     await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
     await user.click(screen.getByText('Process Payment'));
@@ -560,40 +538,19 @@ describe('Payments', () => {
   it('does not submit the payment when a required payment mode attribute is empty', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
-    mockUsePaymentModes.mockReturnValue({
-      paymentModes: [
-        {
-          uuid: '1',
-          name: 'Mobile money',
-          description: 'Mobile money',
-          retired: false,
-          attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: true }],
-        },
-      ],
-      isLoading: false,
-      error: null,
-      mutate: vi.fn(),
-    });
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: true }],
+      },
+    ]);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
-
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Mobile money'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.click(screen.getByText('Process Payment'));
+    renderPayments();
+    await selectPaymentMethod(user, 'Mobile money');
+    await submitAmount(user, '250');
 
     expect(await screen.findByText('Reference number is required')).toBeInTheDocument();
     expect(mockProcessBillPayment).not.toHaveBeenCalled();
@@ -603,40 +560,19 @@ describe('Payments', () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
-    mockUsePaymentModes.mockReturnValue({
-      paymentModes: [
-        {
-          uuid: '1',
-          name: 'Mobile money',
-          description: 'Mobile money',
-          retired: false,
-          attributeTypes: [{ uuid: 'attr-old', name: 'Old code', required: true, retired: true }],
-        },
-      ],
-      isLoading: false,
-      error: null,
-      mutate: vi.fn(),
-    });
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-old', name: 'Old code', required: true, retired: true }],
+      },
+    ]);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
-
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Mobile money'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.click(screen.getByText('Process Payment'));
+    renderPayments();
+    await selectPaymentMethod(user, 'Mobile money');
+    await submitAmount(user, '250');
 
     expect(mockProcessBillPayment).toHaveBeenCalledWith(
       { instanceType: '1', amountTendered: 250, amount: 500 },
