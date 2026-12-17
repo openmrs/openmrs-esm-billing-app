@@ -23,14 +23,6 @@
 
   :global(.cds--radio-button-group) {
     overflow: visible;
-
-    :global(.cds--radio-button-wrapper) {
-      margin-bottom: layout.$spacing-03;
-
-      &:last-child {
-        margin-bottom: 0;
-      }
-    }
   }
 
   :global(fieldset.cds--fieldset) {
