@@ -85,6 +85,14 @@ export const configSchema = {
       billableService: '21b8cf43-9f9f-4d02-9f4a-d710ece54261',
     },
   },
+  billingLink: {
+    privilege: {
+      _type: Type.String,
+      _description:
+        'Privilege required for a user to see the Billing link in the left navigation. Leave empty to show the link to all users.',
+      _default: '',
+    },
+  },
   defaultCurrency: {
     _type: Type.String,
     _description: 'The default currency for the application. Specify the currency code (e.g., KES, UGX, GBP).',
@@ -94,6 +102,16 @@ export const configSchema = {
     _type: Type.Number,
     _description: 'The default page size',
     _default: 10,
+  },
+  billableServicesManagement: {
+    privilege: {
+      _type: Type.String,
+      _description:
+        'The privilege required to access the billable services management page. Leave empty to make the page ' +
+        'accessible to all users. Privileges for the links leading to this page are configured separately via ' +
+        'the extension display conditions.',
+      _default: '',
+    },
   },
 };
 
@@ -133,6 +151,12 @@ export interface BillingConfig {
   serviceTypes: {
     billableService: string;
   };
+  billingLink: {
+    privilege: string;
+  };
   defaultCurrency: string;
   pageSize: number;
+  billableServicesManagement: {
+    privilege: string;
+  };
 }

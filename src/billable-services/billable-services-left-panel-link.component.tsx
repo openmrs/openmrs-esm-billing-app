@@ -2,18 +2,17 @@ import React, { useMemo } from 'react';
 import { BrowserRouter, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SideNavLink } from '@carbon/react';
-import { navigate, UserHasAccess } from '@openmrs/esm-framework';
+import { navigate } from '@openmrs/esm-framework';
 
 export interface BillableServicesLinkConfig {
   name: string;
   title: string;
   path: string;
   icon?: React.ComponentType;
-  privilege?: string;
 }
 
 function BillableServicesLinkExtension({ config }: { config: BillableServicesLinkConfig }) {
-  const { title, path, icon: Icon, privilege } = config;
+  const { title, path, icon: Icon } = config;
   const { t } = useTranslation();
   const location = useLocation();
   const spaBasePath = `${window.spaBase}/billable-services`;
@@ -30,17 +29,11 @@ function BillableServicesLinkExtension({ config }: { config: BillableServicesLin
     navigate({ to: `${spaBasePath}/${path}` });
   };
 
-  const link = (
+  return (
     <SideNavLink onClick={handleNavigation} renderIcon={Icon} isActive={isActive}>
       {t(title)}
     </SideNavLink>
   );
-
-  if (privilege) {
-    return <UserHasAccess privilege={privilege}>{link}</UserHasAccess>;
-  }
-
-  return link;
 }
 
 export const createBillableServicesLeftPanelLink = (config: BillableServicesLinkConfig) => () => (

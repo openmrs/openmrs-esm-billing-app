@@ -103,7 +103,6 @@ export const billingSettingsLeftPanelMenu = getSyncLifecycle(
   createBillableServicesLeftPanelMenu({
     title: 'billingSettings',
     icon: Settings,
-    privilege: 'coreapps.systemAdministration',
     items: [
       {
         name: 'cash-point-config',
