@@ -1,18 +1,20 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Button, Layer, Tile } from '@carbon/react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CardHeader, navigate, showSnackbar, useConfig, useVisit } from '@openmrs/esm-framework';
+import { CardHeader, navigate, openmrsFetch, showSnackbar, useConfig } from '@openmrs/esm-framework';
+import { useSWRConfig } from 'swr';
 import { InvoiceBreakDown } from './invoice-breakdown/invoice-breakdown.component';
 import PaymentForm from './payment-form/payment-form.component';
 import PaymentHistory from './payment-history/payment-history.component';
-import { useSWRConfig } from 'swr';
 import { processBillPayment, patientPaymentStatusCacheKey } from '../../billing.resource';
 import { updateBillVisitAttribute } from './payment.resource';
 import { convertToCurrency } from '../../helpers';
+import { apiBasePath } from '../../constants';
 import { BillStatus, RefundStatus, type MappedBill } from '../../types';
+import { type BillingConfig } from '../../config-schema';
 import styles from './payments.scss';
 
 type PaymentProps = {
@@ -30,6 +32,8 @@ export type PaymentFormValue = {
 const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
   const { t } = useTranslation();
   const { mutate: swrMutate } = useSWRConfig();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const paymentSchema = z.object({
     method: z.string().refine((value) => !!value, 'Payment method is required'),
     amount: z
@@ -45,8 +49,7 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
   });
 
   const paymentFormSchema = z.object({ payment: paymentSchema });
-  const { currentVisit } = useVisit(bill?.patientUuid);
-  const { defaultCurrency } = useConfig();
+  const { defaultCurrency, patientCategory } = useConfig<BillingConfig>();
   const defaultPaymentValues: PaymentFormValue = {
     payment: { method: '', amount: undefined, referenceCode: '' },
   };
@@ -80,27 +83,57 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
   const isPending = bill.status === BillStatus.PENDING;
 
   const handleProcessPayment = async () => {
-    if (!formValues?.method || formValues.amount == null) {
+    if (!formValues?.method || formValues.amount == null || isSubmittingRef.current) {
       return;
     }
 
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     try {
+      const amountTendered = Number(formValues.amount);
       await processBillPayment(
         {
           instanceType: formValues.method,
-          amountTendered: Number(formValues.amount),
+          amountTendered,
           amount: bill.totalAmount ?? 0,
         },
         bill.uuid,
       );
+
+      const visitUuid = bill.visitUuid;
+      let shouldClearPendingPayment = false;
+
+      if (visitUuid && patientCategory?.formPayloadPending) {
+        try {
+          const updatedBillResponse = await openmrsFetch<{ status?: string }>(
+            `${apiBasePath}bill/${bill.uuid}?v=custom:(uuid,status)`,
+          );
+          shouldClearPendingPayment = updatedBillResponse?.data?.status === BillStatus.PAID;
+        } catch {
+          const remainingAmount = amountDue - amountTendered;
+          shouldClearPendingPayment = remainingAmount <= 0.000001;
+        }
+      }
+
+      let visitFlagWarning = false;
+      if (shouldClearPendingPayment) {
+        try {
+          await updateBillVisitAttribute(visitUuid, patientCategory?.formPayloadPending);
+        } catch {
+          visitFlagWarning = true;
+        }
+      }
+
       showSnackbar({
         title: t('billPayment', 'Bill payment'),
-        subtitle: t('paymentProcessedSuccessfully', 'Payment processed successfully'),
-        kind: 'success',
+        subtitle: visitFlagWarning
+          ? t(
+              'visitPendingPaymentNotCleared',
+              'Payment recorded, but the visit pending payment flag could not be updated.',
+            )
+          : t('paymentProcessedSuccessfully', 'Payment processed successfully'),
+        kind: visitFlagWarning ? 'warning' : 'success',
       });
-      if (currentVisit) {
-        updateBillVisitAttribute(currentVisit);
-      }
       methods.reset(defaultPaymentValues);
       mutate();
       swrMutate(patientPaymentStatusCacheKey(bill.patientUuid));
@@ -110,6 +143,9 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
         kind: 'error',
         subtitle: error?.message,
       });
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -173,7 +209,9 @@ const Payments: React.FC<PaymentProps> = ({ bill, mutate, onFinalizeBill }) => {
             {!isPending && (
               <Button
                 onClick={handleProcessPayment}
-                disabled={!formValues?.method || formValues.amount == null || !methods.formState.isValid}>
+                disabled={
+                  isSubmitting || !formValues?.method || formValues.amount == null || !methods.formState.isValid
+                }>
                 {t('processPayment', 'Process Payment')}
               </Button>
             )}

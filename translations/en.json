@@ -414,6 +414,7 @@
   "valueAmountLabel": "Value ({{currency}})",
   "valueMustBePositive": "Value must be greater than 0",
   "valuePercentLabel": "Value (%)",
+  "visitPendingPaymentNotCleared": "Payment recorded, but the visit pending payment flag could not be updated.",
   "wholeBill": "Whole bill",
   "wholeBillScope": "Whole bill"
 }
