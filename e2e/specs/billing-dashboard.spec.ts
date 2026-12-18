@@ -128,7 +128,6 @@ test.describe('Billing Dashboard workflow', () => {
       await paymentPage.waitForPaymentForm();
       await expect(paymentPage.paymentMethodCombobox()).toBeVisible();
       await expect(paymentPage.amountInput()).toBeVisible();
-      await expect(paymentPage.referenceCodeInput()).toBeVisible();
     });
 
     await test.step('When I select a payment method and enter an amount matching the bill total', async () => {

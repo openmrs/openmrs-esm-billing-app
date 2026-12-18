@@ -420,31 +420,48 @@ describe('Payments', () => {
     expect(mockProcessBillPayment).not.toHaveBeenCalled();
   });
 
+  const postedBill = (overrides: Partial<MappedBill> = {}): MappedBill => ({
+    ...mockBill,
+    status: BillStatus.POSTED,
+    totalAmount: 500,
+    netAmount: 500,
+    tenderedAmount: 0,
+    payments: [],
+    ...overrides,
+  });
+
+  const renderPayments = (bill: MappedBill = postedBill()) =>
+    render(<Payments bill={bill} mutate={mockMutate} onFinalizeBill={mockFinalize} />);
+
+  const selectPaymentMethod = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(screen.getByText(name));
+  };
+
+  const submitAmount = async (user: ReturnType<typeof userEvent.setup>, amount: string) => {
+    await user.type(screen.getByPlaceholderText(/enter amount/i), amount);
+    await user.click(screen.getByText('Process Payment'));
+  };
+
+  const mockPaymentModes = (
+    paymentModes: Array<{
+      uuid: string;
+      name: string;
+      description: string;
+      retired: boolean;
+      attributeTypes?: Array<any>;
+    }>,
+  ) => mockUsePaymentModes.mockReturnValue({ paymentModes, isLoading: false, error: null, mutate: vi.fn() });
+
   it('submits the selected payment method and amount, then resets the form', async () => {
     const user = userEvent.setup();
     const mockProcessBillPayment = vi.mocked(processBillPayment);
     mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
 
-    render(
-      <Payments
-        bill={{
-          ...mockBill,
-          status: BillStatus.POSTED,
-          totalAmount: 500,
-          netAmount: 500,
-          tenderedAmount: 0,
-          payments: [],
-        }}
-        mutate={mockMutate}
-        onFinalizeBill={mockFinalize}
-      />,
-    );
+    renderPayments();
 
-    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
-    await user.click(screen.getByText('Credit Card'));
-    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
-    await user.type(screen.getByPlaceholderText(/enter reference number/i), 'TXN-42');
-    await user.click(screen.getByText('Process Payment'));
+    await selectPaymentMethod(user, 'Credit Card');
+    await submitAmount(user, '250');
 
     expect(mockProcessBillPayment).toHaveBeenCalledWith(
       { instanceType: '2', amountTendered: 250, amount: 500 },
@@ -452,8 +469,115 @@ describe('Payments', () => {
     );
     expect(mockMutate).toHaveBeenCalled();
     expect(screen.getByPlaceholderText(/enter amount/i)).toHaveValue(null);
-    expect(screen.getByPlaceholderText(/enter reference number/i)).toHaveValue('');
     expect(screen.getByText('Process Payment')).toBeDisabled();
+  });
+
+  it('does not submit attributes from a previously selected payment mode', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: false }],
+      },
+      { uuid: '2', name: 'Cash', description: 'Cash', retired: false, attributeTypes: [] },
+    ]);
+
+    renderPayments();
+
+    await selectPaymentMethod(user, 'Mobile money');
+    await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
+    await selectPaymentMethod(user, 'Cash');
+    await submitAmount(user, '250');
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      { instanceType: '2', amountTendered: 250, amount: 500 },
+      'bill-uuid',
+    );
+  });
+
+  it('submits payment mode attributes when provided', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [
+          { uuid: 'attr-ref', name: 'Reference number', required: false },
+          { uuid: 'attr-phone', name: 'Phone number', required: false },
+        ],
+      },
+    ]);
+
+    renderPayments();
+
+    await selectPaymentMethod(user, 'Mobile money');
+    await user.type(screen.getByPlaceholderText(/enter amount/i), '250');
+    await user.type(screen.getByLabelText('Reference number'), 'TXN-42');
+    await user.click(screen.getByText('Process Payment'));
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      {
+        instanceType: '1',
+        amountTendered: 250,
+        amount: 500,
+        attributes: [{ attributeType: 'attr-ref', value: 'TXN-42' }],
+      },
+      'bill-uuid',
+    );
+  });
+
+  it('does not submit the payment when a required payment mode attribute is empty', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-ref', name: 'Reference number', required: true }],
+      },
+    ]);
+
+    renderPayments();
+    await selectPaymentMethod(user, 'Mobile money');
+    await submitAmount(user, '250');
+
+    expect(await screen.findByText('Reference number is required')).toBeInTheDocument();
+    expect(mockProcessBillPayment).not.toHaveBeenCalled();
+  });
+
+  it('does not block the payment on a retired required attribute', async () => {
+    const user = userEvent.setup();
+    const mockProcessBillPayment = vi.mocked(processBillPayment);
+    mockProcessBillPayment.mockResolvedValue({} as FetchResponse);
+    mockPaymentModes([
+      {
+        uuid: '1',
+        name: 'Mobile money',
+        description: 'Mobile money',
+        retired: false,
+        attributeTypes: [{ uuid: 'attr-old', name: 'Old code', required: true, retired: true }],
+      },
+    ]);
+
+    renderPayments();
+    await selectPaymentMethod(user, 'Mobile money');
+    await submitAmount(user, '250');
+
+    expect(mockProcessBillPayment).toHaveBeenCalledWith(
+      { instanceType: '1', amountTendered: 250, amount: 500 },
+      'bill-uuid',
+    );
   });
 
   it('should display process payment button', () => {
