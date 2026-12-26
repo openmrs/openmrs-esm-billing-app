@@ -251,6 +251,70 @@ describe('EditBillItem', () => {
     });
   });
 
+  it('keeps the drugs on the bill when a line item is edited', async () => {
+    const user = userEvent.setup();
+    mockUpdateBillItems.mockResolvedValueOnce({} as FetchResponse<any>);
+
+    // The API returns an empty string for the one of `item` and `billableService` that a line doesn't have
+    const drugLine: LineItem = {
+      uuid: 'drug-line',
+      item: 'Paracetamol 500mg',
+      billableService: '',
+      quantity: 20,
+      price: 2,
+      status: 'PENDING' as LineItem['status'],
+    };
+    const serviceLine: LineItem = {
+      uuid: 'service-line',
+      item: '',
+      billableService: 'Consultation Service',
+      quantity: 1,
+      price: 200,
+      status: 'PENDING' as LineItem['status'],
+    };
+
+    render(
+      <EditBillLineItemModal
+        bill={{ ...mockBill, lineItems: [drugLine, serviceLine] }}
+        item={serviceLine}
+        closeModal={mockCloseModal}
+        onMutate={mockOnMutate}
+      />,
+    );
+
+    const quantityInput = screen.getByRole('spinbutton', { name: /quantity/i });
+    await user.clear(quantityInput);
+    await user.type(quantityInput, '3');
+    await user.click(screen.getByText(/Save/));
+
+    await waitFor(() => expect(mockUpdateBillItems).toHaveBeenCalledTimes(1));
+    // The API expects UUIDs. It removes the drug from the line when `item` is a name, and keeps it when it is left out.
+    expect(mockUpdateBillItems.mock.calls[0][0].lineItems).toStrictEqual([
+      { uuid: 'drug-line', quantity: 20, price: 2, status: 'PENDING' },
+      { uuid: 'service-line', billableService: 'consult-uuid-789', quantity: 3, price: 200, status: 'PENDING' },
+    ]);
+  });
+
+  it('keeps the service of a line item when its UUID is not known', async () => {
+    const user = userEvent.setup();
+    mockUpdateBillItems.mockResolvedValueOnce({} as FetchResponse<any>);
+    const item = { ...mockItem, billableService: 'Retired Service' };
+
+    render(
+      <EditBillLineItemModal
+        bill={{ ...mockBill, lineItems: [item] }}
+        item={item}
+        closeModal={mockCloseModal}
+        onMutate={mockOnMutate}
+      />,
+    );
+
+    await user.click(screen.getByText(/Save/));
+
+    await waitFor(() => expect(mockUpdateBillItems).toHaveBeenCalledTimes(1));
+    expect(mockUpdateBillItems.mock.calls[0][0].lineItems[0]).not.toHaveProperty('billableService');
+  });
+
   it('shows validation error for quantity less than 1', async () => {
     const user = userEvent.setup();
     render(

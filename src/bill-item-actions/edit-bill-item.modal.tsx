@@ -86,22 +86,18 @@ const EditBillLineItemModal: React.FC<EditBillLineItemModalProps> = ({ bill, clo
   }, [quantity, price]);
 
   const onSubmit = async (data: BillLineItemForm) => {
-    const newItem = {
-      ...item,
-      quantity: data.quantity,
-      price: data.price,
-      billableService: getBillableServiceUuid(billableServices, item.billableService),
-      item: item?.item,
+    // The API returns the names of a line's stock item (`item`, such as a drug) and service, but expects their UUIDs
+    // in a request, and removes them from the line when it can't find them. It keeps whatever the request leaves out,
+    // so send the service only when its UUID is known, and never send the stock item.
+    const toLineItemPayload = ({ item: _, billableService, ...lineItem }: LineItem): LineItem => {
+      const billableServiceUuid = getBillableServiceUuid(billableServices, billableService);
+      return billableServiceUuid ? { ...lineItem, billableService: billableServiceUuid } : lineItem;
     };
 
-    const previousLineitems = bill?.lineItems
-      .filter((currItem) => currItem.uuid !== item?.uuid)
-      .map((currItem) => ({
-        ...currItem,
-        billableService: getBillableServiceUuid(billableServices, currItem.billableService),
-      }));
-
-    const updatedLineItems = previousLineitems.concat(newItem);
+    const updatedLineItems = [
+      ...bill.lineItems.filter((currItem) => currItem.uuid !== item?.uuid),
+      { ...item, quantity: data.quantity, price: data.price },
+    ].map(toLineItemPayload);
 
     const payload = {
       cashPoint: bill.cashPointUuid,

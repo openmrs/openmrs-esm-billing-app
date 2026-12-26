@@ -486,15 +486,19 @@ describe('BillingForm', () => {
       expect(optionTexts).toContain('Hemoglobin');
     });
 
-    it('should resolve service UUID using the item field when billableService is null', async () => {
+    it('should add items to a bill that has a drug on it', async () => {
+      // A drug is a stock item and not a billable service, so it has no service UUID to look up
+      mockGetBillableServiceUuid.mockImplementation((_, name) => (name === 'Hemoglobin' ? 'bs-uuid-1' : null));
       mockUseBill.mockReturnValue({
         bill: {
           ...mockExistingBill,
           lineItems: [
+            ...mockExistingBill.lineItems,
             {
               ...mockExistingBill.lineItems[0],
-              billableService: null,
-              item: 'Hemoglobin',
+              uuid: 'drug-line',
+              billableService: '',
+              item: 'Paracetamol 500mg',
             },
           ],
         } as any,
@@ -514,9 +518,13 @@ describe('BillingForm', () => {
       const submitButton = screen.getByRole('button', { name: /save and close/i });
       await user.click(submitButton);
 
-      await waitFor(() => {
-        expect(mockGetBillableServiceUuid).toHaveBeenCalledWith(expect.anything(), 'Hemoglobin');
-      });
+      await waitFor(() => expect(mockUpdateBillItems).toHaveBeenCalledTimes(1));
+      const [serviceLine, drugLine, newLine] = mockUpdateBillItems.mock.calls[0][0].lineItems;
+      expect(serviceLine).toMatchObject({ uuid: 'line-1', billableService: 'bs-uuid-1' });
+      expect(drugLine.uuid).toBe('drug-line');
+      expect(drugLine).not.toHaveProperty('billableService');
+      expect(drugLine).not.toHaveProperty('item');
+      expect(newLine).toMatchObject({ billableService: 'service-2', quantity: 1 });
     });
 
     it('should disable submit button while billable services list is loading in edit mode', () => {
