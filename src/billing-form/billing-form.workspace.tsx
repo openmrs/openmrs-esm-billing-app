@@ -199,24 +199,29 @@ const BillingForm: React.FC<Workspace2DefinitionProps<BillingFormProps>> = ({
     try {
       if (isEditMode) {
         const existingLineItems = bill.lineItems.map((item) => {
-          const serviceUuid = getBillableServiceUuid(billableServices, item.billableService || item.item);
-          if (!serviceUuid) {
-            throw new Error(
-              t('serviceResolutionError', 'Could not resolve service "{{service}}"', {
-                service: item.billableService || item.item,
-              }),
-            );
-          }
-          return {
+          const existingLineItem: LineItem = {
             uuid: item.uuid,
             quantity: item.quantity,
             price: item.price,
             lineItemOrder: item.lineItemOrder,
             status: item.status,
-            billableService: serviceUuid,
             priceName: item.priceName,
             priceUuid: item.priceUuid,
           };
+          // A line without a service is for a stock item, such as a drug. The API returns only the name of the stock
+          // item, and keeps it when the request leaves it out.
+          if (!item.billableService) {
+            return existingLineItem;
+          }
+          const serviceUuid = getBillableServiceUuid(billableServices, item.billableService);
+          if (!serviceUuid) {
+            throw new Error(
+              t('serviceResolutionError', 'Could not resolve service "{{service}}"', {
+                service: item.billableService,
+              }),
+            );
+          }
+          return { ...existingLineItem, billableService: serviceUuid };
         });
 
         const payload = {
