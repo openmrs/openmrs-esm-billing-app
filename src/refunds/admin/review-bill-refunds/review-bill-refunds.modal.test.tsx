@@ -130,6 +130,20 @@ describe('ReviewBillRefundsModal', () => {
     expect(showSnackbar).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
   });
 
+  it('approves the refund of the rest of a bill when the amounts have cents', async () => {
+    vi.mocked(actOnRefund).mockResolvedValue({} as any);
+    // 0.1 + 0.2 is 0.30000000000000004
+    const completedRefund = { ...requestedRefund, uuid: 'r-done', refundAmount: 0.1, status: RefundStatus.COMPLETED };
+    const newRequest = { ...requestedRefund, uuid: 'r-new', refundAmount: 0.2 };
+    const bill = { ...makeBill([completedRefund, newRequest]), amountAfterDiscount: 0.3 };
+    const user = userEvent.setup();
+    render(<ReviewBillRefundsModal closeModal={closeModal} bill={bill as any} onMutate={onMutate} />);
+    await user.click(screen.getByRole('button', { name: /approve/i }));
+    await waitFor(() =>
+      expect(actOnRefund).toHaveBeenCalledWith('r-new', { status: RefundStatus.APPROVED, approver: 'u-admin' }),
+    );
+  });
+
   it('does not throw when session.user is null and approve is clicked', async () => {
     vi.mocked(useSession).mockReturnValue({ user: null } as any);
     vi.mocked(actOnRefund).mockResolvedValue({} as any);
@@ -193,6 +207,21 @@ describe('ReviewBillRefundsModal', () => {
         expect(actOnRefund).toHaveBeenCalledWith('r-li', { status: RefundStatus.APPROVED, approver: 'u-admin' }),
       );
       expect(showSnackbar).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success' }));
+    });
+
+    it('approves a refund of a whole line item when its price has cents', async () => {
+      vi.mocked(actOnRefund).mockResolvedValue({} as any);
+      // 3 * 2.4 is 7.199999999999999
+      const bill = {
+        ...makeBill([{ ...lineItemRefund, refundAmount: 7.2 }]),
+        lineItems: [{ ...lineItem, price: 2.4, quantity: 3 }],
+      };
+      const user = userEvent.setup();
+      render(<ReviewBillRefundsModal closeModal={closeModal} bill={bill as any} onMutate={onMutate} />);
+      await user.click(screen.getByRole('button', { name: /approve/i }));
+      await waitFor(() =>
+        expect(actOnRefund).toHaveBeenCalledWith('r-li', { status: RefundStatus.APPROVED, approver: 'u-admin' }),
+      );
     });
 
     it('blocks approving a line-item refund that would exceed the line item total', async () => {

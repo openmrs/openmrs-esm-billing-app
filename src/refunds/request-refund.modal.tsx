@@ -12,7 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { getCoreTranslation, showSnackbar, useConfig } from '@openmrs/esm-framework';
 import type { BillingConfig } from '../config-schema';
-import { convertToCurrency } from '../helpers';
+import { convertToCurrency, roundAmount } from '../helpers';
 import { requestRefund } from './refunds.resource';
 import styles from './request-refund.modal.scss';
 
@@ -36,7 +36,13 @@ interface Props {
   onMutate?: () => void;
 }
 
-const RequestRefundModal: React.FC<Props> = ({ closeModal, bill, lineItem, remainingRefundable, onMutate }) => {
+const RequestRefundModal: React.FC<Props> = ({
+  closeModal,
+  bill,
+  lineItem,
+  remainingRefundable: unroundedRemainingRefundable,
+  onMutate,
+}) => {
   const { t } = useTranslation();
   const { defaultCurrency } = useConfig<BillingConfig>();
   const [amount, setAmount] = useState<number | null>(null);
@@ -45,9 +51,8 @@ const RequestRefundModal: React.FC<Props> = ({ closeModal, bill, lineItem, remai
 
   const isLineItem = !!lineItem;
   const scopeTotal = lineItem?.total ?? bill.total;
-  const alreadyRefunded = isLineItem
-    ? scopeTotal - remainingRefundable
-    : bill.amountAfterDiscount - remainingRefundable;
+  const remainingRefundable = roundAmount(unroundedRemainingRefundable);
+  const alreadyRefunded = roundAmount((isLineItem ? scopeTotal : bill.amountAfterDiscount) - remainingRefundable);
   const trimmedReason = reason.trim();
 
   const reasonError = reason.length > 1000 ? t('reasonTooLong', 'Reason cannot exceed 1000 characters') : null;

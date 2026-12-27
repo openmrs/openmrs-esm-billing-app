@@ -113,6 +113,51 @@ describe('RequestRefundModal', () => {
     );
   });
 
+  it.each([
+    // 3 * 2.4 is 7.199999999999999
+    { scope: 'line item', total: 3 * 2.4, remainingRefundable: 3 * 2.4, amount: 7.2 },
+    // 10.2 - 10.1 is 0.09999999999999964
+    { scope: 'rest of a line item', total: 10.2, remainingRefundable: 10.2 - 10.1, amount: 0.1 },
+  ])('accepts a refund of the whole $scope when prices have cents', async ({ total, remainingRefundable, amount }) => {
+    vi.mocked(requestRefund).mockResolvedValue({ uuid: 'r-new' } as any);
+    const user = userEvent.setup();
+    render(
+      <RequestRefundModal
+        closeModal={closeModal}
+        bill={{ uuid: 'b1', total: 50, amountAfterDiscount: 50 }}
+        lineItem={{ uuid: 'li1', display: 'Paracetamol', total }}
+        remainingRefundable={remainingRefundable}
+        onMutate={onMutate}
+      />,
+    );
+    await user.type(screen.getByLabelText(/amount/i), String(amount));
+    await user.type(screen.getByLabelText(/reason/i), 'returned');
+
+    expect(screen.queryByText(/cannot exceed/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /submit request/i }));
+    await waitFor(() =>
+      expect(requestRefund).toHaveBeenCalledWith(expect.objectContaining({ lineItem: 'li1', refundAmount: amount })),
+    );
+  });
+
+  it('still rejects one cent more than the line item total', async () => {
+    const user = userEvent.setup();
+    render(
+      <RequestRefundModal
+        closeModal={closeModal}
+        bill={{ uuid: 'b1', total: 50, amountAfterDiscount: 50 }}
+        lineItem={{ uuid: 'li1', display: 'Paracetamol', total: 3 * 2.4 }}
+        remainingRefundable={3 * 2.4}
+        onMutate={onMutate}
+      />,
+    );
+    await user.type(screen.getByLabelText(/amount/i), '7.21');
+    await user.type(screen.getByLabelText(/reason/i), 'returned');
+
+    expect(screen.getByText(/cannot exceed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /submit request/i })).toBeDisabled();
+  });
+
   it('shows already-refunded row when prior refunds exist on a discounted bill', async () => {
     const user = userEvent.setup();
     render(
