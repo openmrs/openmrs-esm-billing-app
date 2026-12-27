@@ -32,6 +32,12 @@ export function calculateTotalAmount(lineItems: Array<LineItem>) {
     : 0;
 }
 
+/**
+ * Rounds an amount to the two decimals that the backend stores. Use it before comparing calculated amounts,
+ * because floating point math isn't exact: 3 * 2.4 is 7.199999999999999.
+ */
+export const roundAmount = (amount: number) => Number(amount.toFixed(2));
+
 export const convertToCurrency = (amountToConvert: number, currencyType?: string) => {
   const locale = window.i18next?.language?.substring(0, 2) ?? '';
   const formatter = new Intl.NumberFormat(locale, {

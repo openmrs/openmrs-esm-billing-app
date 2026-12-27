@@ -5,6 +5,7 @@ import { showSnackbar, useSession } from '@openmrs/esm-framework';
 import BillReceiptRail from './bill-receipt-rail/bill-receipt-rail.component';
 import RefundReviewStack from './refund-review-stack/refund-review-stack.component';
 import { useBill } from '../../../billing.resource';
+import { roundAmount } from '../../../helpers';
 import { actOnRefund, voidRefund } from '../../refunds.resource';
 import { useReviewRefundModel } from './review-bill-refunds.utils';
 import { RefundStatus, type BillRefund, type PatientInvoice } from '../../../types';
@@ -57,7 +58,7 @@ const ReviewBillRefundsModal: React.FC<Props> = ({ closeModal, bill, onMutate })
           const otherOnLine = activeRefunds
             .filter((x) => x.uuid !== r.uuid && x.lineItemUuid === r.lineItemUuid && isCommitted(x.status))
             .reduce((sum, x) => sum + x.refundAmount, 0);
-          if (otherOnLine + r.refundAmount > lineTotal) {
+          if (roundAmount(otherOnLine + r.refundAmount) > roundAmount(lineTotal)) {
             showSnackbar({
               title: t('approveBlockedRefund', 'Cannot approve refund'),
               subtitle: t('approveBlockedExceedsLineTotal', 'Approving this refund would exceed the line item total.'),
@@ -68,7 +69,7 @@ const ReviewBillRefundsModal: React.FC<Props> = ({ closeModal, bill, onMutate })
         }
       }
 
-      if (otherCommitted + r.refundAmount > activeBill.amountAfterDiscount) {
+      if (roundAmount(otherCommitted + r.refundAmount) > roundAmount(activeBill.amountAfterDiscount)) {
         showSnackbar({
           title: t('approveBlockedRefund', 'Cannot approve refund'),
           subtitle: t('approveBlockedExceedsTotal', 'Approving this refund would exceed the bill total.'),
