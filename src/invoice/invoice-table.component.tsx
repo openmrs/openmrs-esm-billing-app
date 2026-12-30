@@ -125,11 +125,11 @@ const InvoiceTable: React.FC<InvoiceTableProps> = ({ bill, isLoadingBill, onMuta
       return lineItems;
     }
 
+    // The results are already sorted, with the best match first
     return fuzzy
       .filter(debouncedSearchTerm, lineItems, {
-        extract: (lineItem: LineItem) => `${lineItem.billableService} ${lineItem.item}`,
+        extract: (lineItem: LineItem) => [lineItem.billableService, lineItem.item].filter(Boolean).join(' '),
       })
-      .sort((r1, r2) => r1.score - r2.score)
       .map((result) => result.original);
   }, [debouncedSearchTerm, lineItems]);
 

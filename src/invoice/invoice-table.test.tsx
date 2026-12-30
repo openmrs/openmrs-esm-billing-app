@@ -1,9 +1,9 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { getDefaultsFromConfigSchema, showModal, useConfig } from '@openmrs/esm-framework';
-import { BillStatus, RefundStatus, type BillRefund, type MappedBill } from '../types';
+import { BillStatus, RefundStatus, type BillRefund, type LineItem, type MappedBill } from '../types';
 import { configSchema, type BillingConfig } from '../config-schema';
 import InvoiceTable from './invoice-table.component';
 
@@ -242,6 +242,49 @@ describe('InvoiceTable', () => {
     await waitFor(() => {
       expect(screen.queryByText('Item 1')).not.toBeInTheDocument();
       expect(screen.getByText('Item 2')).toBeInTheDocument();
+    });
+  });
+
+  describe('search results', () => {
+    const renderLineItems = (lineItems: Array<Partial<LineItem>>) =>
+      render(
+        <InvoiceTable
+          bill={{
+            ...defaultBill,
+            lineItems: lineItems.map((lineItem, index) => ({
+              ...defaultBill.lineItems[0],
+              item: undefined,
+              billableService: undefined,
+              ...lineItem,
+              uuid: `line-item-${index + 1}`,
+            })),
+          }}
+        />,
+      );
+
+    const search = async (searchTerm: string) => {
+      const user = userEvent.setup();
+      await user.type(screen.getByPlaceholderText(/search this table/i), searchTerm);
+    };
+
+    const getItemNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1].textContent);
+
+    it('lists the best match first', async () => {
+      renderLineItems([{ item: 'Paracetamol 500mg tablet' }, { billableService: 'Lab: full blood count' }]);
+      await search('lab');
+
+      await waitFor(() => expect(getItemNames()).toEqual(['Lab: full blood count', 'Paracetamol 500mg tablet']));
+    });
+
+    it('does not match a missing item or service name', async () => {
+      renderLineItems([{ item: 'Aspirin 81mg tablet' }, { billableService: 'Nurse fee' }]);
+      await search('unde');
+
+      expect(await screen.findByText(/no matching items to display/i)).toBeInTheDocument();
     });
   });
 
