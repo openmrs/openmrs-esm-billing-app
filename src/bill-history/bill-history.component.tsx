@@ -46,9 +46,9 @@ interface BillHistoryProps {
 const BillHistory: React.FC<BillHistoryProps> = ({ patientUuid }) => {
   const { t } = useTranslation();
   const { bills, error, isLoading, isValidating, mutate } = useBills(patientUuid);
-  const { paginated, goTo, results, currentPage } = usePagination(bills);
   const { pageSize, defaultCurrency } = useConfig();
   const [currentPageSize, setCurrentPageSize] = useState(pageSize);
+  const { goTo, results, currentPage } = usePagination(bills, currentPageSize);
   const { pageSizes } = usePaginationInfo(pageSize, bills?.length, currentPage, results?.length);
   const billsByUuid = useMemo(() => new Map(bills?.map((bill) => [bill.uuid, bill])), [bills]);
 
@@ -210,7 +210,8 @@ const BillHistory: React.FC<BillHistoryProps> = ({ patientUuid }) => {
             </TableContainer>
           )}
         </DataTable>
-        {paginated && (
+        {/* Not `paginated`, which would hide the page size menu once a page size fits every bill */}
+        {bills.length > pageSize && (
           <Pagination
             forwardText={t('nextPage', 'Next page')}
             backwardText={t('previousPage', 'Previous page')}

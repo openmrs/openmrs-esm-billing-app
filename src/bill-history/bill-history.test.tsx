@@ -109,6 +109,65 @@ describe('BillHistory', () => {
     await user.click(expandAllRowButton);
   });
 
+  describe('page size', () => {
+    const mockBills = (count: number) =>
+      mockUseBills.mockReturnValue({
+        isLoading: false,
+        isValidating: false,
+        error: null,
+        bills: Array.from({ length: count }, (_, index) => ({
+          ...mockBillData[0],
+          uuid: `bill-${index + 1}`,
+          receiptNumber: `INV-${index + 1}`,
+          dateCreated: '2024-01-01',
+        })) as any,
+        mutate: vi.fn(),
+      });
+
+    const getInvoiceNumbers = () =>
+      screen.queryAllByRole('cell', { name: /^INV-\d+$/ }).map((cell) => cell.textContent);
+    const invoiceNumbers = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => `INV-${from + index}`);
+
+    it('shows as many bills as the page size that is picked, and the rest on the next page', async () => {
+      const user = userEvent.setup();
+      mockBills(25);
+      render(<BillHistory {...testProps} />);
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(1, 10));
+
+      await user.selectOptions(screen.getByRole('combobox', { name: /items per page/i }), '20');
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(1, 20));
+
+      await user.click(screen.getByRole('button', { name: /next page/i }));
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(21, 25));
+    });
+
+    it('keeps the page size menu when all bills fit on one page', async () => {
+      const user = userEvent.setup();
+      mockBills(12);
+      render(<BillHistory {...testProps} />);
+
+      await user.selectOptions(screen.getByRole('combobox', { name: /items per page/i }), '20');
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(1, 12));
+
+      await user.selectOptions(screen.getByRole('combobox', { name: /items per page/i }), '10');
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(1, 10));
+    });
+
+    it('uses the configured page size', () => {
+      mockUseConfig.mockReturnValue({
+        ...getDefaultsFromConfigSchema(configSchema),
+        defaultCurrency: 'USD',
+        pageSize: 20,
+      });
+      mockBills(15);
+      render(<BillHistory {...testProps} />);
+
+      expect(getInvoiceNumbers()).toEqual(invoiceNumbers(1, 15));
+      expect(screen.queryByRole('combobox', { name: /items per page/i })).not.toBeInTheDocument();
+    });
+  });
+
   it('should render empty state view when there are no bills', () => {
     mockUseBills.mockReturnValueOnce({
       isLoading: false,
