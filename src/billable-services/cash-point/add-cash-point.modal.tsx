@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button, Dropdown, Form, ModalBody, ModalFooter, ModalHeader, Stack, TextInput } from '@carbon/react';
-import { showSnackbar, openmrsFetch, restBaseUrl, getCoreTranslation } from '@openmrs/esm-framework';
+import {
+  showSnackbar,
+  openmrsFetch,
+  restBaseUrl,
+  getCoreTranslation,
+  useOpenmrsFetchAll,
+} from '@openmrs/esm-framework';
 
 type CashPointFormValues = {
   name: string;
@@ -19,7 +25,13 @@ interface AddCashPointModalProps {
 
 const AddCashPointModal: React.FC<AddCashPointModalProps> = ({ closeModal, onCashPointAdded }) => {
   const { t } = useTranslation();
-  const [locations, setLocations] = useState([]);
+  const { data: locationResults, error: locationsError } = useOpenmrsFetchAll<{ uuid: string; display: string }>(
+    `${restBaseUrl}/location?v=default`,
+  );
+  const locations = useMemo(
+    () => (locationResults ?? []).map((loc) => ({ id: loc.uuid, label: loc.display })),
+    [locationResults],
+  );
 
   const cashPointSchema = z.object({
     name: z.string().min(1, t('cashPointNameRequired', 'Cash Point Name is required')),
@@ -47,15 +59,8 @@ const AddCashPointModal: React.FC<AddCashPointModalProps> = ({ closeModal, onCas
     },
   });
 
-  const fetchLocations = useCallback(async () => {
-    try {
-      const response = await openmrsFetch(`${restBaseUrl}/location?v=default`);
-      const allLocations = response.data.results.map((loc: any) => ({
-        id: loc.uuid,
-        label: loc.display,
-      }));
-      setLocations(allLocations);
-    } catch (err) {
+  useEffect(() => {
+    if (locationsError) {
       showSnackbar({
         title: getCoreTranslation('error'),
         subtitle: t('errorFetchingLocations', 'An error occurred while fetching locations.'),
@@ -63,11 +68,7 @@ const AddCashPointModal: React.FC<AddCashPointModalProps> = ({ closeModal, onCas
         isLowContrast: false,
       });
     }
-  }, [t]);
-
-  useEffect(() => {
-    fetchLocations();
-  }, [fetchLocations]);
+  }, [locationsError, t]);
 
   const onSubmit = async (data: CashPointFormValues) => {
     try {

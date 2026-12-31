@@ -1,12 +1,15 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@testing-library/react';
-import { openmrsFetch, showSnackbar, type FetchResponse } from '@openmrs/esm-framework';
+import { screen, waitFor } from '@testing-library/react';
+import { openmrsFetch, showSnackbar, useOpenmrsFetchAll, type FetchResponse } from '@openmrs/esm-framework';
+import { renderWithSwr } from '@tools/test-helpers';
 import AddCashPointModal from './add-cash-point.modal';
 
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockShowSnackbar = vi.mocked(showSnackbar);
+const mockUseOpenmrsFetchAll = vi.mocked(useOpenmrsFetchAll);
+const realUseOpenmrsFetchAll = mockUseOpenmrsFetchAll.getMockImplementation();
 
 const locations = [
   { uuid: 'location-1', display: 'Outpatient Clinic' },
@@ -20,6 +23,9 @@ describe('AddCashPointModal', () => {
   const onCashPointAdded = vi.fn();
 
   beforeEach(() => {
+    mockUseOpenmrsFetchAll.mockImplementation((url, options) =>
+      realUseOpenmrsFetchAll(url, { ...options, fetcher: openmrsFetch }),
+    );
     mockOpenmrsFetch.mockImplementation((url: string) => {
       if (url.includes('/location')) {
         return Promise.resolve({ data: { results: locations } } as FetchResponse);
@@ -28,9 +34,30 @@ describe('AddCashPointModal', () => {
     });
   });
 
+  it('lists the locations from every page', async () => {
+    const user = userEvent.setup();
+    mockOpenmrsFetch.mockImplementation((url: string) => {
+      if (url.includes('startIndex=1')) {
+        return Promise.resolve({ data: { results: [locations[1]] } } as FetchResponse);
+      }
+      return Promise.resolve({
+        data: {
+          results: [locations[0]],
+          links: [{ rel: 'next', uri: 'http://localhost/openmrs/ws/rest/v1/location?v=default&startIndex=1' }],
+        },
+      } as FetchResponse);
+    });
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+
+    await user.click(screen.getByRole('combobox', { name: /cash point location/i }));
+
+    expect(await screen.findByText('Outpatient Clinic')).toBeInTheDocument();
+    expect(screen.getByText('Pharmacy')).toBeInTheDocument();
+  });
+
   it('shows validation errors and does not submit when required fields are empty', async () => {
     const user = userEvent.setup();
-    render(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
 
     await user.click(screen.getByRole('button', { name: /save/i }));
 
@@ -43,7 +70,7 @@ describe('AddCashPointModal', () => {
 
   it('shows a validation error for a malformed UUID', async () => {
     const user = userEvent.setup();
-    render(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
 
     await user.type(screen.getByLabelText('Cash Point Name'), 'Pharmacy Cash Point');
     await user.type(screen.getByLabelText('Cash Point UUID'), 'not-a-uuid');
@@ -56,7 +83,7 @@ describe('AddCashPointModal', () => {
 
   it('submits the cash point payload and closes the modal', async () => {
     const user = userEvent.setup();
-    render(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
 
     await user.type(screen.getByLabelText('Cash Point Name'), 'Pharmacy Cash Point');
     await user.type(screen.getByLabelText('Cash Point UUID'), validUuid);
@@ -79,7 +106,7 @@ describe('AddCashPointModal', () => {
   it('keeps the location dropdown controlled when a location is selected and the form resets', async () => {
     const user = userEvent.setup();
     const consoleError = vi.spyOn(console, 'error');
-    render(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
 
     await user.type(screen.getByLabelText('Cash Point Name'), 'Pharmacy Cash Point');
     await user.type(screen.getByLabelText('Cash Point UUID'), validUuid);
@@ -100,7 +127,7 @@ describe('AddCashPointModal', () => {
       }
       return Promise.reject(new Error('Duplicate cash point'));
     });
-    render(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
+    renderWithSwr(<AddCashPointModal closeModal={closeModal} onCashPointAdded={onCashPointAdded} />);
 
     await user.type(screen.getByLabelText('Cash Point Name'), 'Pharmacy Cash Point');
     await user.type(screen.getByLabelText('Cash Point UUID'), validUuid);
