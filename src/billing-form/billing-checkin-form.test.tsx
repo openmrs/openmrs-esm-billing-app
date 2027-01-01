@@ -2,7 +2,8 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, render } from '@testing-library/react';
-import { useConfig } from '@openmrs/esm-framework';
+import { openmrsFetch, useConfig, useOpenmrsFetchAll, type FetchResponse } from '@openmrs/esm-framework';
+import { renderWithSwr } from '@tools/test-helpers';
 import { type BillingConfig } from '../config-schema';
 import { useBillableItems, useCashPoint, usePaymentMethods, useLastVisitInfo } from './billing-form.resource';
 import BillingCheckInForm from './billing-checkin-form.component';
@@ -12,6 +13,9 @@ const mockUseCashPoint = vi.mocked(useCashPoint);
 const mockUseBillableItems = vi.mocked(useBillableItems);
 const mockUsePaymentMethods = vi.mocked(usePaymentMethods);
 const mockUseLastVisitInfo = vi.mocked(useLastVisitInfo);
+const mockOpenmrsFetch = vi.mocked(openmrsFetch);
+const mockUseOpenmrsFetchAll = vi.mocked(useOpenmrsFetchAll);
+const realUseOpenmrsFetchAll = mockUseOpenmrsFetchAll.getMockImplementation();
 
 const mockCashPoints = [
   {
@@ -175,6 +179,36 @@ describe('BillingCheckInForm', () => {
     await user.click(await screen.findByText('Insurance'));
 
     expect(screen.getByRole('combobox', { name: /billable service/i })).toBeInTheDocument();
+  });
+
+  it('should list the billable services from every page', async () => {
+    const user = userEvent.setup();
+    const actual = await vi.importActual<{ useBillableItems: typeof useBillableItems }>('./billing-form.resource');
+    mockUseBillableItems.mockImplementation(actual.useBillableItems);
+    mockUseOpenmrsFetchAll.mockImplementation((url, options) =>
+      realUseOpenmrsFetchAll(url, { ...options, fetcher: openmrsFetch }),
+    );
+    mockOpenmrsFetch.mockImplementation((url: string) => {
+      if (url.includes('startIndex=1')) {
+        return Promise.resolve({ data: { results: [mockBillableItems[1]] } } as FetchResponse);
+      }
+      return Promise.resolve({
+        data: {
+          results: [mockBillableItems[0]],
+          links: [{ rel: 'next', uri: 'http://localhost/openmrs/ws/rest/v1/billing/billableService?startIndex=1' }],
+        },
+      } as FetchResponse);
+    });
+    mockUseCashPoint.mockReturnValue({ cashPoints: mockCashPoints, isLoading: false, error: null });
+    renderWithSwr(<BillingCheckInForm {...testProps} />);
+
+    await user.click(await screen.findByRole('radio', { name: 'Paying' }));
+    await user.click(await screen.findByRole('combobox', { name: /payment method/i }));
+    await user.click(await screen.findByText('Insurance'));
+    await user.click(screen.getByRole('combobox', { name: /billable service/i }));
+
+    expect(screen.getByText(/Consultation/)).toBeInTheDocument();
+    expect(screen.getByText(/Lab Testing/)).toBeInTheDocument();
   });
 
   it('should hide billable service dropdown when switched to non-paying', async () => {

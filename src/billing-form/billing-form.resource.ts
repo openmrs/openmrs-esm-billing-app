@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import useSWR from 'swr';
-import { type OpenmrsResource, openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
+import { type OpenmrsResource, openmrsFetch, restBaseUrl, useOpenmrsFetchAll } from '@openmrs/esm-framework';
 import { apiBasePath } from '../constants';
 
 type LastVisitInfo = {
@@ -37,9 +37,9 @@ export const useLastVisitInfo = (
 
 export const useBillableItems = () => {
   const url = `${apiBasePath}billableService?v=custom:(uuid,name,shortName,serviceStatus,serviceType:(display),servicePrices:(uuid,name,price,paymentMode))`;
-  const { data, isLoading, error } = useSWR<{ data: { results: Array<OpenmrsResource> } }>(url, openmrsFetch);
+  const { data, isLoading, error } = useOpenmrsFetchAll<OpenmrsResource>(url);
   return {
-    lineItems: data?.data?.results ?? [],
+    lineItems: data ?? [],
     isLoading,
     error,
   };
